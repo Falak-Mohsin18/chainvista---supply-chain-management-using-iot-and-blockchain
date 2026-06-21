@@ -88,11 +88,15 @@
   .btn-ghost:hover { border-color:var(--purple2); background:rgba(124,58,237,0.12); }
 
   /* Globe canvas */
-  #globe-wrap {
-    position:absolute; right:-5%; top:50%; transform:translateY(-50%);
-    width:min(700px,52vw); height:min(700px,52vw); z-index:1;
-  }
-  #globeCanvas { width:100%; height:100%; }
+#globe-wrap {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(900px, 70vw);
+  height: min(900px, 70vw);
+  z-index: 1;
+}
 
   /* ──────── APP SHELL (sidebar + main) ──────── */
   #app { display:none; min-height:100vh; }
@@ -715,83 +719,153 @@ let trackingInterval = null, liveInterval = null;
 let leafletMap = null;
 
 // ─────────── GLOBE ANIMATION ───────────
+// ─────────── WHITE TWINKLING GLOBE ───────────
 (function drawGlobe() {
   const canvas = document.getElementById('globeCanvas');
   const ctx = canvas.getContext('2d');
+
   function resize() {
-    const w = canvas.parentElement.offsetWidth;
-    canvas.width = w; canvas.height = w;
+    const size = canvas.parentElement.offsetWidth;
+    canvas.width = size;
+    canvas.height = size;
   }
+
   resize();
   window.addEventListener('resize', resize);
 
   let angle = 0;
+
   const points = [];
-  for (let i = 0; i < 320; i++) {
-    const phi = Math.acos(-1 + (2 * i) / 320);
-    const theta = Math.sqrt(320 * Math.PI) * phi;
-    points.push({ phi, theta, size: Math.random() * 2.5 + 0.5, bright: Math.random() > 0.85 });
-  }
-  const lines = [];
-  for (let i = 0; i < 60; i++) {
-    lines.push({ phi1: Math.random() * Math.PI, theta1: Math.random() * Math.PI * 2,
-                 phi2: Math.random() * Math.PI, theta2: Math.random() * Math.PI * 2 });
+
+  for (let i = 0; i < 1400; i++) {
+    const phi = Math.acos(-1 + (2 * i) / 1400);
+    const theta = Math.sqrt(1400 * Math.PI) * phi;
+
+    points.push({
+      phi,
+      theta,
+      size: Math.random() * 2 + 0.8,
+      twinkle: Math.random() * Math.PI * 2
+    });
   }
 
-  function project(phi, theta, r) {
-    const cosA = Math.cos(angle), sinA = Math.sin(angle);
+  const lines = [];
+
+  for (let i = 0; i < 220; i++) {
+    lines.push({
+      phi1: Math.random() * Math.PI,
+      theta1: Math.random() * Math.PI * 2,
+      phi2: Math.random() * Math.PI,
+      theta2: Math.random() * Math.PI * 2
+    });
+  }
+
+  function project(phi, theta) {
     const x = Math.sin(phi) * Math.cos(theta + angle);
     const y = Math.cos(phi);
     const z = Math.sin(phi) * Math.sin(theta + angle);
-    const cx = canvas.width / 2, cy = canvas.height / 2;
-    const scale = cx * 0.85;
-    return { px: cx + x * scale, py: cy - y * scale, z };
+
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+
+    const scale = cx * 1.05;
+
+    return {
+      px: cx + x * scale,
+      py: cy - y * scale,
+      z
+    };
   }
 
   function draw() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    angle += 0.004;
 
-    // Draw lines
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+
+    // Soft white center glow
+    const glow = ctx.createRadialGradient(
+      cx,
+      cy,
+      canvas.width * 0.1,
+      cx,
+      cy,
+      canvas.width * 0.5
+    );
+
+    glow.addColorStop(0, 'rgba(255,255,255,0.08)');
+    glow.addColorStop(0.5, 'rgba(255,255,255,0.03)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    angle += 0.0035;
+
+    // Network lines
     for (const l of lines) {
       const p1 = project(l.phi1, l.theta1);
       const p2 = project(l.phi2, l.theta2);
+
       if (p1.z > -0.1 || p2.z > -0.1) {
+        const alpha = Math.max(
+          0,
+          Math.min(p1.z, p2.z)
+        ) * 0.12;
+
         ctx.beginPath();
         ctx.moveTo(p1.px, p1.py);
         ctx.lineTo(p2.px, p2.py);
-        const minZ = Math.min(p1.z, p2.z);
-        const alpha = Math.max(0, minZ) * 0.15;
-        ctx.strokeStyle = `rgba(124,58,237,${alpha})`;
-        ctx.lineWidth = 0.5;
+
+        ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
+        ctx.lineWidth = 0.4;
+
         ctx.stroke();
       }
     }
 
-    // Draw points
+    // White particles
     for (const p of points) {
       const proj = project(p.phi, p.theta);
-      if (proj.z < -0.05) continue;
-      const alpha = Math.max(0, proj.z) * (p.bright ? 1 : 0.6);
-      const r = p.size * (0.5 + proj.z * 0.5);
+
+      if (proj.z < -0.08) continue;
+
+      const twinkle =
+        0.5 +
+        0.5 * Math.sin(Date.now() * 0.002 + p.twinkle);
+
+      const alpha =
+        Math.max(0, proj.z) *
+        (0.4 + twinkle * 0.8);
+
+      const radius =
+        p.size *
+        (0.6 + proj.z * 0.5);
+
       ctx.beginPath();
-      ctx.arc(proj.px, proj.py, r, 0, Math.PI * 2);
-      if (p.bright) {
-        ctx.fillStyle = `rgba(233,30,140,${alpha})`;
-        ctx.shadowColor = 'rgba(233,30,140,0.8)';
-        ctx.shadowBlur = 6;
-      } else {
-        ctx.fillStyle = `rgba(255,255,255,${alpha * 0.7})`;
-        ctx.shadowBlur = 0;
-      }
+      ctx.arc(
+        proj.px,
+        proj.py,
+        radius,
+        0,
+        Math.PI * 2
+      );
+
+      ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 10;
+
       ctx.fill();
     }
+
     ctx.shadowBlur = 0;
+
     requestAnimationFrame(draw);
   }
+
   draw();
 })();
-
 // ─────────── APP NAVIGATION ───────────
 function launchApp(page) {
   document.getElementById('landing').style.display = 'none';
